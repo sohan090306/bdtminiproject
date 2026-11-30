@@ -4,8 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Weather Monitoring System</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -162,14 +160,6 @@
     }
     .anomaly-ok { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
     .anomaly-warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.5); }
-
-    #weatherMap {
-      height: 320px;
-      width: 100%;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      z-index: 1;
-    }
 
     .tab-group { display: flex; gap: 6px; }
     .tab-btn {
@@ -1012,27 +1002,17 @@
       </div>
     </div>
 
-    <!-- Interactive Map & Forecast Charts -->
-    <div class="grid-2" style="margin-bottom: 24px;">
-      <div class="card">
-        <div class="card-header">
-          <div class="card-title">🗺️ Interactive Global Weather Map</div>
-          <span style="font-size: 0.75rem; color: var(--text-muted);">Click any pin or anywhere on map</span>
+    <!-- Forecast Charts -->
+    <div class="card" style="margin-bottom: 24px;">
+      <div class="card-header">
+        <div class="card-title">📈 Forecast Trends</div>
+        <div class="tab-group">
+          <button type="button" class="tab-btn active" id="tabHourly" onclick="switchForecastTab('hourly')">24-Hour</button>
+          <button type="button" class="tab-btn" id="tabDaily" onclick="switchForecastTab('daily')">7-Day</button>
         </div>
-        <div id="weatherMap"></div>
       </div>
-
-      <div class="card">
-        <div class="card-header">
-          <div class="card-title">📈 Forecast Trends</div>
-          <div class="tab-group">
-            <button type="button" class="tab-btn active" id="tabHourly" onclick="switchForecastTab('hourly')">24-Hour</button>
-            <button type="button" class="tab-btn" id="tabDaily" onclick="switchForecastTab('daily')">7-Day</button>
-          </div>
-        </div>
-        <div style="position: relative; height: 320px;">
-          <canvas id="forecastChart"></canvas>
-        </div>
+      <div style="position: relative; height: 300px;">
+        <canvas id="forecastChart"></canvas>
       </div>
     </div>
 
@@ -1110,9 +1090,6 @@
     let currentDetailsData = null;
     let currentForecastTab = 'hourly';
     let forecastChart = null;
-    let weatherMap = null;
-    let mapMarkers = [];
-    let customPin = null;
     let telemetryHistory = [];
     let telemetryFilterText = '';
 
@@ -1186,9 +1163,6 @@
 
       flashHeroCard();
       loadLocationDetails(data.position.latitude, data.position.longitude, data.position.elevation, data.location);
-      if (weatherMap) {
-        weatherMap.panTo([data.position.latitude, data.position.longitude], { animate: true });
-      }
     }
 
     async function loadLocationDetails(lat, lon, elev, name) {
@@ -1302,48 +1276,6 @@
             y1: { position: 'right', min: 0, max: 100, ticks: { color: '#38bdf8' }, grid: { drawOnChartArea: false } }
           }
         }
-      });
-    }
-
-    function initOrUpdateMap(stations) {
-      if (typeof L === 'undefined') return;
-      if (!weatherMap) {
-        weatherMap = L.map('weatherMap').setView([20, 20], 2);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-          attribution: '&copy; OpenStreetMap &copy; CARTO',
-          maxZoom: 18
-        }).addTo(weatherMap);
-
-        weatherMap.on('click', async (e) => {
-          const lat = parseFloat(e.latlng.lat.toFixed(4));
-          const lon = parseFloat(e.latlng.lng.toFixed(4));
-          document.getElementById('inputLat').value = lat;
-          document.getElementById('inputLon').value = lon;
-          document.getElementById('inputElev').value = 0;
-          document.getElementById('customLocationName').value = `Map Pin (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
-          document.getElementById('citySearchInput').value = `Map (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
-          lastResolvedQuery = document.getElementById('citySearchInput').value;
-          if (customPin) weatherMap.removeLayer(customPin);
-          customPin = L.marker([lat, lon]).addTo(weatherMap).bindPopup(`Selected: ${lat}, ${lon}`).openPopup();
-          await triggerFetchWeather();
-        });
-      }
-
-      mapMarkers.forEach(m => weatherMap.removeLayer(m));
-      mapMarkers = [];
-      (stations || []).forEach(st => {
-        const color = getTempColor(st.temperature);
-        const marker = L.circleMarker([st.lat, st.lon], {
-          radius: 8,
-          fillColor: color,
-          color: '#ffffff',
-          weight: 1.5,
-          opacity: 1,
-          fillOpacity: 0.9
-        }).addTo(weatherMap);
-        marker.bindPopup(`<strong>${st.name}</strong><br>${st.conditionIcon} ${fmtTemp(st.temperature)}<br>RH: ${st.humidity}%`);
-        marker.on('click', () => selectStation(st.name));
-        mapMarkers.push(marker);
       });
     }
 
@@ -1568,7 +1500,6 @@
           card.onclick = () => selectStation(st.name);
           grid.appendChild(card);
         });
-        initOrUpdateMap(stations);
       } catch (err) {
         console.error("Failed to load stations summary", err);
       }
