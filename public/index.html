@@ -964,6 +964,7 @@
     let isStreamPaused = false;
     let fallbackPollTimer = null;
     let searchDebounce = null;
+    let lastResolvedQuery = 'Bangalore';
 
     function showToast(msg) {
       const toast = document.getElementById('updateToast');
@@ -1032,6 +1033,7 @@
       document.getElementById('inputElev').value = loc.elev;
       document.getElementById('customLocationName').value = loc.name;
       document.getElementById('citySearchInput').value = loc.name;
+      lastResolvedQuery = loc.name;
 
       document.querySelectorAll('.chip-btn').forEach(c => {
         c.classList.toggle('active', c.getAttribute('data-name') === name);
@@ -1057,11 +1059,13 @@
         document.getElementById('customLocationName').value = data.location;
         document.getElementById('citySearchInput').value = data.location;
         document.getElementById('stationSelect').value = '';
+        lastResolvedQuery = data.location;
 
         displayWeather(data);
         showToast(`🎲 Random pick: ${data.location}!`);
       } catch (err) {
         console.error('Random location failed', err);
+        showToast('⚠️ Random location failed: ' + err.message);
       } finally {
         btn.innerHTML = '🎲 Random Location';
       }
@@ -1070,6 +1074,50 @@
     // Live Geocoding Search
     const searchInput = document.getElementById('citySearchInput');
     const searchDropdown = document.getElementById('searchResultsDropdown');
+
+    async function geocodeAndSelectFirst(query) {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+      const results = await res.json();
+      if (!results || results.length === 0) {
+        showToast(`⚠️ No location found for "${query}"`);
+        return false;
+      }
+      const item = results[0];
+      const label = `${item.name}${item.country ? ', ' + item.country : ''}`;
+      document.getElementById('inputLat').value = item.lat;
+      document.getElementById('inputLon').value = item.lon;
+      document.getElementById('inputElev').value = item.elev;
+      document.getElementById('customLocationName').value = label;
+      searchInput.value = label;
+      lastResolvedQuery = label;
+      searchDropdown.style.display = 'none';
+      document.getElementById('stationSelect').value = '';
+      return true;
+    }
+
+    searchInput.addEventListener('focus', () => {
+      if (searchInput.value.startsWith('GPS (')) {
+        searchInput.select();
+      }
+    });
+
+    searchInput.addEventListener('keydown', async (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const val = searchInput.value.trim();
+        if (val.length >= 2) {
+          const ok = await geocodeAndSelectFirst(val);
+          if (ok) await triggerFetchWeather();
+        }
+      }
+    });
+
+    ['inputLat', 'inputLon', 'inputElev'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => {
+        document.getElementById('customLocationName').value = '';
+        document.getElementById('stationSelect').value = '';
+      });
+    });
 
     searchInput.addEventListener('input', (e) => {
       const val = e.target.value.trim();
@@ -1112,11 +1160,13 @@
         `;
 
         div.onclick = async () => {
+          const label = `${item.name}${item.country ? ', ' + item.country : ''}`;
           document.getElementById('inputLat').value = item.lat;
           document.getElementById('inputLon').value = item.lon;
           document.getElementById('inputElev').value = item.elev;
-          document.getElementById('customLocationName').value = `${item.name}, ${item.country || ''}`;
-          searchInput.value = `${item.name}, ${item.country || ''}`;
+          document.getElementById('customLocationName').value = label;
+          searchInput.value = label;
+          lastResolvedQuery = label;
           searchDropdown.style.display = 'none';
           document.getElementById('stationSelect').value = '';
 
@@ -1147,10 +1197,12 @@
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
           btnGeo.textContent = '📍 My Location';
+          const gpsLabel = `GPS (${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°)`;
           document.getElementById('inputLat').value = pos.coords.latitude.toFixed(4);
           document.getElementById('inputLon').value = pos.coords.longitude.toFixed(4);
           document.getElementById('customLocationName').value = 'My Current Location';
-          document.getElementById('citySearchInput').value = `GPS (${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°)`;
+          document.getElementById('citySearchInput').value = gpsLabel;
+          lastResolvedQuery = gpsLabel;
           document.getElementById('stationSelect').value = '';
           await triggerFetchWeather();
         },
@@ -1232,10 +1284,16 @@
     // Trigger Fetch Weather for current coordinates & name
     window.triggerFetchWeather = async function() {
       const btn = document.getElementById('btnPredict');
+      const typedSearch = document.getElementById('citySearchInput').value.trim();
+      if (typedSearch.length >= 2 && typedSearch !== lastResolvedQuery && !typedSearch.startsWith('GPS (')) {
+        const ok = await geocodeAndSelectFirst(typedSearch);
+        if (!ok) return;
+      }
+
       const latVal = document.getElementById('inputLat').value;
       const lonVal = document.getElementById('inputLon').value;
       const elevVal = document.getElementById('inputElev').value;
-      const customName = document.getElementById('customLocationName').value || document.getElementById('citySearchInput').value || null;
+      const customName = document.getElementById('customLocationName').value || null;
 
       const lat = parseFloat(latVal);
       const lon = parseFloat(lonVal);
