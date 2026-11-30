@@ -1024,12 +1024,6 @@
         </div>
         <div class="stream-controls" style="flex-wrap: wrap;">
           <input type="text" class="filter-input" id="telemetryFilter" placeholder="Filter city / condition...">
-          <button class="btn-secondary" id="btnExportCsv" title="Download captured telemetry as CSV">
-            📥 CSV
-          </button>
-          <button class="btn-secondary" id="btnExportJson" title="Download captured telemetry as JSON">
-            📥 JSON
-          </button>
           <button class="btn-secondary" id="btnToggleStream">
             ⏸️ Pause Stream
           </button>
@@ -1676,35 +1670,10 @@
       terminal.scrollTop = terminal.scrollHeight;
     }
 
-    function downloadFile(filename, content, mime) {
-      const blob = new Blob([content], { type: mime });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(a.href);
-    }
-
     document.getElementById('telemetryFilter').addEventListener('input', (e) => {
       telemetryFilterText = e.target.value.trim().toLowerCase();
       terminal.innerHTML = '';
       telemetryHistory.slice(-120).forEach(p => appendTelemetryLine(p, true));
-    });
-
-    document.getElementById('btnExportCsv').addEventListener('click', () => {
-      if (telemetryHistory.length === 0) return showToast('⚠️ No telemetry packets captured yet');
-      const header = 'seq,timestamp,location,lat,lon,elev,condition,temperature_c,pressure_hpa,humidity_pct,wind_kmh';
-      const rows = telemetryHistory.map(p =>
-        `${p.seq},${p.timestamp},"${p.location}",${p.lat},${p.lon},${p.elev},"${p.condition}",${p.temperature},${p.pressure},${p.humidity},${p.windSpeed}`
-      );
-      downloadFile('weather-telemetry.csv', [header, ...rows].join('\n'), 'text/csv');
-      showToast(`📥 Exported ${telemetryHistory.length} packets to CSV`);
-    });
-
-    document.getElementById('btnExportJson').addEventListener('click', () => {
-      if (telemetryHistory.length === 0) return showToast('⚠️ No telemetry packets captured yet');
-      downloadFile('weather-telemetry.json', JSON.stringify(telemetryHistory, null, 2), 'application/json');
-      showToast(`📥 Exported ${telemetryHistory.length} packets to JSON`);
     });
 
     document.getElementById('btnUnitToggle').addEventListener('click', () => {
