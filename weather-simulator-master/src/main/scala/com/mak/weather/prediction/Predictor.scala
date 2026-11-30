@@ -45,19 +45,19 @@ object Predictor {
     val (humTrain,  _) = { val s = humDF.randomSplit(Array(0.7, 0.3), seed = 123); (s(0), s(1)) }
 
     val condModel = new RandomForestClassifier()
-      .setNumTrees(10).setMaxDepth(4).setImpurity("gini")
+      .setNumTrees(20).setMaxDepth(7).setImpurity("gini")
       .fit(condTrain)
 
     val tempModel = new RandomForestRegressor()
-      .setNumTrees(5).setMaxDepth(4).setImpurity("variance")
+      .setNumTrees(20).setMaxDepth(7).setImpurity("variance")
       .fit(tempTrain)
 
     val presModel = new RandomForestRegressor()
-      .setNumTrees(5).setMaxDepth(4).setImpurity("variance")
+      .setNumTrees(20).setMaxDepth(7).setImpurity("variance")
       .fit(presTrain)
 
     val humModel = new RandomForestRegressor()
-      .setNumTrees(5).setMaxDepth(4).setImpurity("variance")
+      .setNumTrees(20).setMaxDepth(7).setImpurity("variance")
       .fit(humTrain)
 
     Map(

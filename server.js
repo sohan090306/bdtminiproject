@@ -62,9 +62,142 @@ function decodeWmoCode(code) {
   return { condition: "Sunny", desc: "Clear", icon: "☀️" };
 }
 
-// In-memory cache for live weather (60s TTL)
+// In-memory cache for live weather (60s TTL) and details (5m TTL)
 const liveCache = new Map();
+const detailsCache = new Map();
 const CACHE_TTL_MS = 60 * 1000;
+const DETAILS_TTL_MS = 5 * 60 * 1000;
+
+function httpsGetJson(apiUrl, timeoutMs = 6000) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(apiUrl, { timeout: timeoutMs }, (res) => {
+      let raw = '';
+      res.on('data', c => raw += c);
+      res.on('end', () => {
+        try {
+          if (res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`));
+          resolve(JSON.parse(raw));
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('Request timed out')); });
+  });
+}
+
+async function fetchForecastData(lat, lon) {
+  const key = `fc:${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const cached = detailsCache.get(key);
+  if (cached && (Date.now() - cached.timestamp < DETAILS_TTL_MS)) return cached.data;
+
+  const urlStr = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max&forecast_days=7&timezone=auto`;
+  const j = await httpsGetJson(urlStr, 7000);
+
+  const hourly = [];
+  if (j.hourly && j.hourly.time) {
+    const nowIdx = Math.max(0, j.hourly.time.findIndex(t => new Date(t).getTime() >= Date.now() - 3600000));
+    for (let i = nowIdx; i < Math.min(nowIdx + 24, j.hourly.time.length); i++) {
+      hourly.push({
+        time: j.hourly.time[i],
+        label: j.hourly.time[i].slice(11, 16),
+        temp: j.hourly.temperature_2m[i],
+        humidity: j.hourly.relative_humidity_2m[i],
+        rainProb: j.hourly.precipitation_probability[i] ?? 0
+      });
+    }
+  }
+
+  const daily = [];
+  if (j.daily && j.daily.time) {
+    for (let i = 0; i < j.daily.time.length; i++) {
+      const wmo = decodeWmoCode(j.daily.weather_code[i]);
+      daily.push({
+        date: j.daily.time[i],
+        tempMax: j.daily.temperature_2m_max[i],
+        tempMin: j.daily.temperature_2m_min[i],
+        rainProb: j.daily.precipitation_probability_max[i] ?? 0,
+        uvMax: j.daily.uv_index_max ? j.daily.uv_index_max[i] : null,
+        icon: wmo.icon,
+        desc: wmo.desc
+      });
+    }
+  }
+
+  const data = { hourly, daily };
+  detailsCache.set(key, { timestamp: Date.now(), data });
+  return data;
+}
+
+async function fetchAirQualityData(lat, lon) {
+  const key = `aq:${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const cached = detailsCache.get(key);
+  if (cached && (Date.now() - cached.timestamp < DETAILS_TTL_MS)) return cached.data;
+
+  const urlStr = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi,pm10,pm2_5,uv_index&timezone=auto`;
+  const j = await httpsGetJson(urlStr, 6000);
+  const c = j.current || {};
+  const aqi = c.us_aqi ?? null;
+  let aqiLabel = 'Good';
+  if (aqi !== null) {
+    if (aqi > 150) aqiLabel = 'Unhealthy';
+    else if (aqi > 100) aqiLabel = 'Sensitive';
+    else if (aqi > 50) aqiLabel = 'Moderate';
+  }
+  const data = {
+    aqi,
+    aqiLabel,
+    pm25: c.pm2_5 ?? null,
+    pm10: c.pm10 ?? null,
+    uvIndex: c.uv_index ?? null
+  };
+  detailsCache.set(key, { timestamp: Date.now(), data });
+  return data;
+}
+
+function evaluateAlerts(weather, airQuality) {
+  const alerts = [];
+  if (weather) {
+    if (weather.temperature >= 36) {
+      alerts.push({ level: 'danger', icon: '🔥', title: 'Extreme Heat Warning', msg: `Temperature at ${weather.temperature}°C` });
+    } else if (weather.temperature <= 0) {
+      alerts.push({ level: 'warning', icon: '🥶', title: 'Freezing Alert', msg: `Sub-zero temperature (${weather.temperature}°C)` });
+    }
+    if (weather.windSpeed >= 35) {
+      alerts.push({ level: 'warning', icon: '💨', title: 'High Wind Advisory', msg: `Wind speed at ${weather.windSpeed} km/h` });
+    }
+    if (weather.conditionDesc && weather.conditionDesc.toLowerCase().includes('thunderstorm')) {
+      alerts.push({ level: 'danger', icon: '⛈️', title: 'Thunderstorm Alert', msg: `Active storm detected at ${weather.location}` });
+    }
+    if (weather.humidity >= 92) {
+      alerts.push({ level: 'info', icon: '💧', title: 'Extreme Humidity', msg: `Relative humidity at ${weather.humidity}%` });
+    }
+  }
+  if (airQuality) {
+    if (airQuality.aqi !== null && airQuality.aqi >= 100) {
+      alerts.push({ level: 'danger', icon: '😷', title: `Poor Air Quality (${airQuality.aqiLabel})`, msg: `US AQI is ${airQuality.aqi} (PM2.5: ${airQuality.pm25} µg/m³)` });
+    }
+    if (airQuality.uvIndex !== null && airQuality.uvIndex >= 8) {
+      alerts.push({ level: 'warning', icon: '🕶️', title: 'Very High UV Index', msg: `UV Index at ${airQuality.uvIndex} — sun protection advised` });
+    }
+  }
+  return alerts;
+}
+
+function computeAnomaly(live, sparkPred) {
+  if (!live || !sparkPred) return null;
+  const tempDelta = parseFloat((live.temperature - sparkPred.temperature).toFixed(2));
+  const presDelta = parseFloat((live.pressure - sparkPred.pressure).toFixed(2));
+  const isAnomaly = Math.abs(tempDelta) >= 8.0 || Math.abs(presDelta) >= 25.0;
+  let status = 'Normal (Within Spark MLlib Baseline)';
+  if (isAnomaly) {
+    status = Math.abs(tempDelta) >= 8.0
+      ? `Thermal Anomaly (${tempDelta > 0 ? '+' : ''}${tempDelta}°C vs Spark)`
+      : `Pressure Anomaly (${presDelta > 0 ? '+' : ''}${presDelta} hPa vs Spark)`;
+  }
+  return { tempDelta, presDelta, isAnomaly, status };
+}
 
 // Fetch Live Weather from Open-Meteo API
 function fetchLiveWeather(lat, lon) {
@@ -475,6 +608,33 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ error: err.message }));
       }
     });
+    return;
+  }
+
+  // API: Rich Details (Forecast + Air Quality + Spark MLlib Comparison + Anomaly + Alerts)
+  if (pathname === '/api/details' && req.method === 'GET') {
+    const q = parsedUrl.query;
+    const lat = parseFloat(q.lat ?? 12.97);
+    const lon = parseFloat(q.lon ?? 77.59);
+    const elev = parseFloat(q.elev ?? 920);
+    const name = q.name || null;
+
+    const [weatherRes, forecastRes, aqRes, sparkRes] = await Promise.allSettled([
+      getWeather(lat, lon, elev, null, name),
+      fetchForecastData(lat, lon),
+      fetchAirQualityData(lat, lon),
+      sparkBridge.ready ? sparkBridge.predict(lat, lon, elev) : Promise.reject(new Error('Spark warming up'))
+    ]);
+
+    const weather = weatherRes.status === 'fulfilled' ? weatherRes.value : null;
+    const forecast = forecastRes.status === 'fulfilled' ? forecastRes.value : { hourly: [], daily: [] };
+    const airQuality = aqRes.status === 'fulfilled' ? aqRes.value : null;
+    const sparkPrediction = sparkRes.status === 'fulfilled' ? sparkRes.value : null;
+    const anomaly = computeAnomaly(weather, sparkPrediction);
+    const alerts = evaluateAlerts(weather, airQuality);
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ forecast, airQuality, sparkPrediction, anomaly, alerts }));
     return;
   }
 

@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Weather Monitoring System</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #0b0f19;
@@ -115,6 +118,87 @@
       border-color: rgba(59, 130, 246, 0.35);
       color: #60a5fa;
     }
+
+    .alerts-banner {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .alert-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+    .alert-danger { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .alert-warning { background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; }
+    .alert-info { background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc; }
+
+    .spark-compare-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      font-size: 0.82rem;
+    }
+    .spark-compare-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .anomaly-pill {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .anomaly-ok { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .anomaly-warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.5); }
+
+    #weatherMap {
+      height: 320px;
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      z-index: 1;
+    }
+
+    .tab-group { display: flex; gap: 6px; }
+    .tab-btn {
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--card-border);
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: rgba(59, 130, 246, 0.25);
+      border-color: #3b82f6;
+      color: #93c5fd;
+    }
+
+    .filter-input {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 8px;
+      padding: 6px 12px;
+      color: #fff;
+      font-size: 0.8rem;
+      outline: none;
+      width: 190px;
+    }
+    .filter-input:focus { border-color: #3b82f6; }
 
     @keyframes pulse {
       0%, 100% { opacity: 1; }
@@ -750,11 +834,17 @@
       <div class="header-badges">
         <div class="badge badge-live">● LIVE API CONNECTED</div>
         <div class="badge badge-stream" id="badgeStreamStatus">⚡ SSE Telemetry Streaming</div>
+        <button class="btn-secondary" id="btnUnitToggle" style="padding: 4px 12px; font-size: 0.8rem;" title="Switch between Celsius and Fahrenheit">
+          🌡️ °C / °F
+        </button>
         <button class="btn-secondary" id="btnRefreshAll" style="padding: 4px 12px; font-size: 0.8rem;">
           🔄 Refresh Now
         </button>
       </div>
     </header>
+
+    <!-- Extreme Weather & Air Quality Alerts Banner -->
+    <div class="alerts-banner" id="alertsBanner"></div>
 
     <!-- Telemetry Live Status Banner -->
     <div class="telemetry-banner">
@@ -833,9 +923,28 @@
             <div class="metric-label">Wind Speed</div>
             <div class="metric-value" id="heroWind">12 km/h</div>
           </div>
+          <div class="metric-box">
+            <div class="metric-label">Air Quality (US AQI)</div>
+            <div class="metric-value" id="heroAqi">--</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">UV Index</div>
+            <div class="metric-value" id="heroUv">--</div>
+          </div>
         </div>
 
-        <div>
+        <!-- Live vs Apache Spark MLlib Comparison & Anomaly Detection -->
+        <div class="spark-compare-box" id="sparkComparisonBox">
+          <div class="spark-compare-header">
+            <strong style="color: #c4b5fd;">⚡ Apache Spark 3.5.0 MLlib (Random Forest) Baseline</strong>
+            <span class="anomaly-pill anomaly-ok" id="heroAnomalyPill">Checking baseline...</span>
+          </div>
+          <div id="heroSparkDetails" style="color: var(--text-muted);">
+            Loading Spark MLlib prediction...
+          </div>
+        </div>
+
+        <div style="margin-top: 12px;">
           <label style="font-size: 0.75rem;">Pipeline Raw Telemetry Output:</label>
           <div class="raw-code-box" id="heroRaw">--</div>
         </div>
@@ -903,13 +1012,44 @@
       </div>
     </div>
 
+    <!-- Interactive Map & Forecast Charts -->
+    <div class="grid-2" style="margin-bottom: 24px;">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">🗺️ Interactive Global Weather Map</div>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">Click any pin or anywhere on map</span>
+        </div>
+        <div id="weatherMap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📈 Forecast Trends</div>
+          <div class="tab-group">
+            <button type="button" class="tab-btn active" id="tabHourly" onclick="switchForecastTab('hourly')">24-Hour</button>
+            <button type="button" class="tab-btn" id="tabDaily" onclick="switchForecastTab('daily')">7-Day</button>
+          </div>
+        </div>
+        <div style="position: relative; height: 320px;">
+          <canvas id="forecastChart"></canvas>
+        </div>
+      </div>
+    </div>
+
     <!-- Live Telemetry Stream Terminal (PROMINENT RUN-TIME TELEMETRY) -->
     <div class="card" style="margin-bottom: 24px;">
       <div class="card-header">
         <div class="card-title">
           📟 Real-Time Run-Time Telemetry Stream (Live Pipeline Feed)
         </div>
-        <div class="stream-controls">
+        <div class="stream-controls" style="flex-wrap: wrap;">
+          <input type="text" class="filter-input" id="telemetryFilter" placeholder="Filter city / condition...">
+          <button class="btn-secondary" id="btnExportCsv" title="Download captured telemetry as CSV">
+            📥 CSV
+          </button>
+          <button class="btn-secondary" id="btnExportJson" title="Download captured telemetry as JSON">
+            📥 JSON
+          </button>
           <button class="btn-secondary" id="btnToggleStream">
             ⏸️ Pause Stream
           </button>
@@ -965,6 +1105,29 @@
     let fallbackPollTimer = null;
     let searchDebounce = null;
     let lastResolvedQuery = 'Bangalore';
+    let useFahrenheit = false;
+    let currentWeatherData = null;
+    let currentDetailsData = null;
+    let currentForecastTab = 'hourly';
+    let forecastChart = null;
+    let weatherMap = null;
+    let mapMarkers = [];
+    let customPin = null;
+    let telemetryHistory = [];
+    let telemetryFilterText = '';
+
+    function fmtTemp(c, withSign = true) {
+      if (c === null || c === undefined || isNaN(c)) return '--';
+      const val = useFahrenheit ? (c * 9 / 5) + 32 : c;
+      const unit = useFahrenheit ? '°F' : '°C';
+      const sign = withSign && val >= 0 ? '+' : '';
+      return `${sign}${val.toFixed(1)} ${unit}`;
+    }
+
+    function fmtWind(kmh) {
+      if (kmh === null || kmh === undefined || isNaN(kmh)) return '--';
+      return useFahrenheit ? `${(kmh * 0.621371).toFixed(1)} mph` : `${kmh} km/h`;
+    }
 
     function showToast(msg) {
       const toast = document.getElementById('updateToast');
@@ -996,20 +1159,22 @@
     }
 
     function displayWeather(data) {
+      currentWeatherData = data;
       document.getElementById('heroLocation').textContent = data.location;
       document.getElementById('heroCoords').textContent = `${data.position.latitude.toFixed(2)}° N, ${data.position.longitude.toFixed(2)}° E (Elevation: ${data.position.elevation}m)`;
       document.getElementById('heroSource').textContent = `📡 Live Data Source: ${data.source}`;
       
-      const tempSign = data.temperature >= 0 ? '+' : '';
       const tempEl = document.getElementById('heroTemp');
-      tempEl.textContent = `${tempSign}${data.temperature} °C`;
+      tempEl.textContent = fmtTemp(data.temperature, true);
       tempEl.style.color = getTempColor(data.temperature);
 
-      document.getElementById('heroTempF').textContent = `${data.tempFahrenheit} °F`;
-      document.getElementById('heroFeelsLike').textContent = `${data.feelsLike >= 0 ? '+' : ''}${data.feelsLike} °C`;
+      document.getElementById('heroTempF').textContent = useFahrenheit
+        ? `${data.temperature >= 0 ? '+' : ''}${data.temperature} °C`
+        : `${data.tempFahrenheit} °F`;
+      document.getElementById('heroFeelsLike').textContent = fmtTemp(data.feelsLike, true);
       document.getElementById('heroPressure').textContent = `${data.pressure} hPa`;
       document.getElementById('heroHumidity').textContent = `${data.humidity} %`;
-      document.getElementById('heroWind').textContent = `${data.windSpeed} km/h`;
+      document.getElementById('heroWind').textContent = fmtWind(data.windSpeed);
       document.getElementById('heroRaw').textContent = data.rawEmit;
       
       updateThermometer(data.temperature);
@@ -1020,6 +1185,166 @@
       badge.textContent = `${data.conditionIcon || '☀️'} ${data.conditionDesc || cond}`;
 
       flashHeroCard();
+      loadLocationDetails(data.position.latitude, data.position.longitude, data.position.elevation, data.location);
+      if (weatherMap) {
+        weatherMap.panTo([data.position.latitude, data.position.longitude], { animate: true });
+      }
+    }
+
+    async function loadLocationDetails(lat, lon, elev, name) {
+      try {
+        const res = await fetch(`/api/details?lat=${lat}&lon=${lon}&elev=${elev || 0}&name=${encodeURIComponent(name || '')}`);
+        const details = await res.json();
+        currentDetailsData = details;
+
+        // Air Quality & UV
+        const aq = details.airQuality;
+        document.getElementById('heroAqi').textContent = (aq && aq.aqi !== null) ? `${aq.aqi} (${aq.aqiLabel})` : 'N/A';
+        document.getElementById('heroUv').textContent = (aq && aq.uvIndex !== null) ? `${aq.uvIndex}` : 'N/A';
+
+        // Alerts Banner
+        const banner = document.getElementById('alertsBanner');
+        if (details.alerts && details.alerts.length > 0) {
+          banner.innerHTML = details.alerts.map(a =>
+            `<div class="alert-item alert-${a.level}"><span>${a.icon}</span><strong>${a.title}:</strong><span>${a.msg}</span></div>`
+          ).join('');
+          banner.style.display = 'flex';
+        } else {
+          banner.style.display = 'none';
+          banner.innerHTML = '';
+        }
+
+        // Spark MLlib Comparison & Anomaly Detection
+        const sp = details.sparkPrediction;
+        const anom = details.anomaly;
+        const pill = document.getElementById('heroAnomalyPill');
+        const spBox = document.getElementById('heroSparkDetails');
+        if (sp) {
+          spBox.innerHTML = `Predicted: <strong>${sp.conditionIcon} ${sp.condition}</strong> | Temp: <strong>${fmtTemp(sp.temperature, true)}</strong> | Pressure: <strong>${sp.pressure} hPa</strong> | Humidity: <strong>${sp.humidity}%</strong>` +
+            (anom ? ` &nbsp;•&nbsp; ΔTemp: <strong>${anom.tempDelta > 0 ? '+' : ''}${anom.tempDelta}°C</strong>` : '');
+          if (anom) {
+            pill.textContent = anom.status;
+            pill.className = `anomaly-pill ${anom.isAnomaly ? 'anomaly-warn' : 'anomaly-ok'}`;
+          }
+        } else {
+          spBox.textContent = 'Apache Spark MLlib engine warming up...';
+          pill.textContent = 'Pending';
+          pill.className = 'anomaly-pill anomaly-ok';
+        }
+
+        renderForecastChart();
+      } catch (err) {
+        console.warn('Details load error', err);
+      }
+    }
+
+    window.switchForecastTab = function(tab) {
+      currentForecastTab = tab;
+      document.getElementById('tabHourly').classList.toggle('active', tab === 'hourly');
+      document.getElementById('tabDaily').classList.toggle('active', tab === 'daily');
+      renderForecastChart();
+    };
+
+    function renderForecastChart() {
+      if (!currentDetailsData || !currentDetailsData.forecast || typeof Chart === 'undefined') return;
+      const ctx = document.getElementById('forecastChart').getContext('2d');
+      const fc = currentDetailsData.forecast;
+
+      let labels = [], temps = [], rains = [], tempLabel = '';
+      if (currentForecastTab === 'hourly' && fc.hourly && fc.hourly.length) {
+        labels = fc.hourly.map(h => h.label);
+        temps = fc.hourly.map(h => useFahrenheit ? parseFloat(((h.temp * 9 / 5) + 32).toFixed(1)) : h.temp);
+        rains = fc.hourly.map(h => h.rainProb);
+        tempLabel = `Temp (${useFahrenheit ? '°F' : '°C'})`;
+      } else if (fc.daily && fc.daily.length) {
+        labels = fc.daily.map(d => d.date.slice(5));
+        temps = fc.daily.map(d => {
+          const avg = (d.tempMax + d.tempMin) / 2;
+          return useFahrenheit ? parseFloat(((avg * 9 / 5) + 32).toFixed(1)) : parseFloat(avg.toFixed(1));
+        });
+        rains = fc.daily.map(d => d.rainProb);
+        tempLabel = `Avg Temp (${useFahrenheit ? '°F' : '°C'})`;
+      }
+
+      if (forecastChart) forecastChart.destroy();
+      forecastChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: tempLabel,
+              data: temps,
+              borderColor: '#34d399',
+              backgroundColor: 'rgba(52, 211, 153, 0.15)',
+              fill: true,
+              tension: 0.35,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Rain Prob (%)',
+              data: rains,
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56, 189, 248, 0.1)',
+              borderDash: [4, 4],
+              tension: 0.3,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1' } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { position: 'left', ticks: { color: '#34d399' }, grid: { color: 'rgba(255,255,255,0.06)' } },
+            y1: { position: 'right', min: 0, max: 100, ticks: { color: '#38bdf8' }, grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+    }
+
+    function initOrUpdateMap(stations) {
+      if (typeof L === 'undefined') return;
+      if (!weatherMap) {
+        weatherMap = L.map('weatherMap').setView([20, 20], 2);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap &copy; CARTO',
+          maxZoom: 18
+        }).addTo(weatherMap);
+
+        weatherMap.on('click', async (e) => {
+          const lat = parseFloat(e.latlng.lat.toFixed(4));
+          const lon = parseFloat(e.latlng.lng.toFixed(4));
+          document.getElementById('inputLat').value = lat;
+          document.getElementById('inputLon').value = lon;
+          document.getElementById('inputElev').value = 0;
+          document.getElementById('customLocationName').value = `Map Pin (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
+          document.getElementById('citySearchInput').value = `Map (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
+          lastResolvedQuery = document.getElementById('citySearchInput').value;
+          if (customPin) weatherMap.removeLayer(customPin);
+          customPin = L.marker([lat, lon]).addTo(weatherMap).bindPopup(`Selected: ${lat}, ${lon}`).openPopup();
+          await triggerFetchWeather();
+        });
+      }
+
+      mapMarkers.forEach(m => weatherMap.removeLayer(m));
+      mapMarkers = [];
+      (stations || []).forEach(st => {
+        const color = getTempColor(st.temperature);
+        const marker = L.circleMarker([st.lat, st.lon], {
+          radius: 8,
+          fillColor: color,
+          color: '#ffffff',
+          weight: 1.5,
+          opacity: 1,
+          fillOpacity: 0.9
+        }).addTo(weatherMap);
+        marker.bindPopup(`<strong>${st.name}</strong><br>${st.conditionIcon} ${fmtTemp(st.temperature)}<br>RH: ${st.humidity}%`);
+        marker.on('click', () => selectStation(st.name));
+        mapMarkers.push(marker);
+      });
     }
 
     // Select preset station
@@ -1234,7 +1559,7 @@
               <span class="station-card-name">${st.name}</span>
               <span>${icon}</span>
             </div>
-            <div class="station-temp-badge" style="color: ${color};">${tempSign}${st.temperature} °C</div>
+            <div class="station-temp-badge" style="color: ${color};">${fmtTemp(st.temperature, true)}</div>
             <div class="station-meta">
               <span>${st.conditionDesc || st.condition}</span>
               <span>${st.humidity}% RH</span>
@@ -1243,6 +1568,7 @@
           card.onclick = () => selectStation(st.name);
           grid.appendChild(card);
         });
+        initOrUpdateMap(stations);
       } catch (err) {
         console.error("Failed to load stations summary", err);
       }
@@ -1351,11 +1677,11 @@
             <td><strong>${item.location}</strong></td>
             <td>${item.position.latitude.toFixed(2)}, ${item.position.longitude.toFixed(2)}</td>
             <td><span class="weather-badge ${condClass}" style="padding: 2px 8px; font-size: 0.8rem;">${icon} ${item.conditionDesc || item.condition}</span></td>
-            <td><strong style="color: ${color}; font-size: 1rem;">${tempSign}${item.temperature} °C</strong></td>
-            <td>${item.feelsLike >= 0 ? '+' : ''}${item.feelsLike} °C</td>
+            <td><strong style="color: ${color}; font-size: 1rem;">${fmtTemp(item.temperature, true)}</strong></td>
+            <td>${fmtTemp(item.feelsLike, true)}</td>
             <td>${item.pressure} hPa</td>
             <td>${item.humidity} %</td>
-            <td>${item.windSpeed} km/h</td>
+            <td>${fmtWind(item.windSpeed)}</td>
           `;
           tbody.appendChild(tr);
         });
@@ -1381,13 +1707,21 @@
     const streamStatusText = document.getElementById('streamStatusText');
     const statPacketCount = document.getElementById('statPacketCount');
 
-    function appendTelemetryLine(packet) {
-      streamCount++;
-      statPacketCount.textContent = streamCount;
+    function appendTelemetryLine(packet, skipHistory = false) {
+      if (!skipHistory) {
+        streamCount++;
+        statPacketCount.textContent = streamCount;
+        telemetryHistory.push(packet);
+        if (telemetryHistory.length > 500) telemetryHistory.shift();
+      }
+
+      if (telemetryFilterText) {
+        const hay = `${packet.location} ${packet.condition} ${packet.conditionDesc || ''}`.toLowerCase();
+        if (!hay.includes(telemetryFilterText)) return;
+      }
 
       const line = document.createElement('div');
       line.className = 'terminal-line';
-      const tempSign = packet.temperature >= 0 ? '+' : '';
       const color = getTempColor(packet.temperature);
       const timeStr = new Date().toLocaleTimeString();
 
@@ -1395,7 +1729,7 @@
         <span class="time">[${timeStr}]</span> 
         <span class="seq">#${packet.seq.toString().padStart(4, '0')}</span> 
         <span class="city">${packet.location.padEnd(14, ' ')}</span> | 
-        <span class="temp" style="color: ${color};">${tempSign}${packet.temperature}°C</span> | 
+        <span class="temp" style="color: ${color};">${fmtTemp(packet.temperature, true)}</span> | 
         <span>${packet.conditionIcon || ''} ${packet.conditionDesc || packet.condition}</span> | 
         <span>P: ${packet.pressure} hPa</span> | 
         <span>RH: ${packet.humidity}%</span> | 
@@ -1410,6 +1744,47 @@
 
       terminal.scrollTop = terminal.scrollHeight;
     }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    document.getElementById('telemetryFilter').addEventListener('input', (e) => {
+      telemetryFilterText = e.target.value.trim().toLowerCase();
+      terminal.innerHTML = '';
+      telemetryHistory.slice(-120).forEach(p => appendTelemetryLine(p, true));
+    });
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      if (telemetryHistory.length === 0) return showToast('⚠️ No telemetry packets captured yet');
+      const header = 'seq,timestamp,location,lat,lon,elev,condition,temperature_c,pressure_hpa,humidity_pct,wind_kmh';
+      const rows = telemetryHistory.map(p =>
+        `${p.seq},${p.timestamp},"${p.location}",${p.lat},${p.lon},${p.elev},"${p.condition}",${p.temperature},${p.pressure},${p.humidity},${p.windSpeed}`
+      );
+      downloadFile('weather-telemetry.csv', [header, ...rows].join('\n'), 'text/csv');
+      showToast(`📥 Exported ${telemetryHistory.length} packets to CSV`);
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      if (telemetryHistory.length === 0) return showToast('⚠️ No telemetry packets captured yet');
+      downloadFile('weather-telemetry.json', JSON.stringify(telemetryHistory, null, 2), 'application/json');
+      showToast(`📥 Exported ${telemetryHistory.length} packets to JSON`);
+    });
+
+    document.getElementById('btnUnitToggle').addEventListener('click', () => {
+      useFahrenheit = !useFahrenheit;
+      document.getElementById('btnUnitToggle').textContent = useFahrenheit ? '🌡️ Showing °F' : '🌡️ °C / °F';
+      if (currentWeatherData) displayWeather(currentWeatherData);
+      loadStationsSummary();
+      runScenarioForecast();
+      renderForecastChart();
+      showToast(`Switched units to ${useFahrenheit ? 'Imperial (°F, mph)' : 'Metric (°C, km/h)'}`);
+    });
 
     function initTelemetryStream() {
       if (window.EventSource) {
