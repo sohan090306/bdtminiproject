@@ -3,6 +3,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const url = require('url');
+const sparkBridge = require('./spark-bridge');
 
 const PORT = process.env.PORT || 3000;
 
@@ -216,7 +217,15 @@ async function getWeather(lat, lon, elev, timestampStr, customName = null) {
   try {
     data = await fetchLiveWeather(lat, lon);
   } catch (err) {
-    data = fallbackWeather(lat, lon, elev, timestampStr);
+    if (sparkBridge.ready) {
+      try {
+        data = await sparkBridge.predict(lat, lon, elev, timestampStr);
+      } catch (_) {
+        data = fallbackWeather(lat, lon, elev, timestampStr);
+      }
+    } else {
+      data = fallbackWeather(lat, lon, elev, timestampStr);
+    }
   }
 
   const effectiveElev = elev || data.elevation || 0;
@@ -469,6 +478,24 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // API: Direct Apache Spark MLlib Random Forest prediction
+  if (pathname === '/api/spark-predict' && req.method === 'GET') {
+    const q = parsedUrl.query;
+    const lat = parseFloat(q.lat ?? 12.97);
+    const lon = parseFloat(q.lon ?? 77.59);
+    const elev = parseFloat(q.elev ?? 920);
+    const time = q.time ?? new Date().toISOString();
+    try {
+      const sparkRes = await sparkBridge.predict(lat, lon, elev, time);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(sparkRes));
+    } catch (err) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message, sparkReady: sparkBridge.ready }));
+    }
+    return;
+  }
+
   // API: Server Status
   if (pathname === '/api/status' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -476,6 +503,10 @@ const server = http.createServer(async (req, res) => {
       status: 'online',
       project: 'Weather Monitoring System',
       realTimeProvider: 'Open-Meteo Real-Time Global Satellite & Station API',
+      sparkEngine: {
+        active: sparkBridge.ready,
+        runtime: 'Apache Spark 3.5.0 MLlib / Scala 2.12.18 (JDK 21)'
+      },
       geocodingActive: true,
       activeCachedLocations: liveCache.size,
       predefinedStations: LOCATIONS.length,
@@ -514,4 +545,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Weather Monitoring System running on http://localhost:${PORT}`);
+  sparkBridge.start();
 });

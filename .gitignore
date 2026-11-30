@@ -3,3 +3,7 @@ node_modules/
 *.log
 .DS_Store
 Thumbs.db
+weather-simulator-master/target/
+weather-simulator-master/project/target/
+weather-simulator-master/project/project/target/
+*.jar
