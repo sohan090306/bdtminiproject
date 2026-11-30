@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weather Monitoring System</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card-bg: rgba(22, 31, 49, 0.9);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --sunny: #fbbf24;
+      --rain: #38bdf8;
+      --snow: #c7d2fe;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      background-image: 
+        radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.12) 0px, transparent 50%),
+        radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.15) 0px, transparent 50%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      padding: 24px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .header-title {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .logo-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #10b981, #3b82f6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);
+    }
+
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .header-badges {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 0.825rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--card-border);
+    }
+
+    .badge-live {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #34d399;
+      animation: pulse 2s infinite;
+    }
+
+    .badge-stream {
+      background: rgba(59, 130, 246, 0.15);
+      border-color: rgba(59, 130, 246, 0.35);
+      color: #60a5fa;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
+
+    /* Live Telemetry Banner */
+    .telemetry-banner {
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      border-radius: 12px;
+      padding: 12px 18px;
+      margin-bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .telemetry-status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+      animation: pulse 1.5s infinite;
+    }
+
+    .status-dot.paused {
+      background: #ef4444;
+      box-shadow: 0 0 10px #ef4444;
+      animation: none;
+    }
+
+    /* Station Quick Chips */
+    .chips-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 12px;
+      margin-bottom: 24px;
+    }
+
+    .chip-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 0.875rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chip-btn:hover, .chip-btn.active {
+      background: rgba(16, 185, 129, 0.25);
+      border-color: #10b981;
+      color: #6ee7b7;
+      transform: translateY(-1px);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 1024px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 24px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .card-title {
+      font-size: 1.15rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Live Station Cards Grid */
+    .stations-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .station-card {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 16px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+    }
+
+    .station-card:hover {
+      border-color: #10b981;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    }
+
+    .station-card.active {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.12);
+    }
+
+    .station-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .station-card-name {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .station-temp-badge {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .station-meta {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Search Input with Autocomplete Dropdown */
+    .search-box-container {
+      position: relative;
+      margin-bottom: 16px;
+    }
+
+    .search-input-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 14px;
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.85);
+      border: 2px solid rgba(16, 185, 129, 0.35);
+      border-radius: 10px;
+      padding: 14px 14px 14px 44px;
+      color: #ffffff;
+      font-size: 1rem;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: #10b981;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.25);
+    }
+
+    .search-input::placeholder {
+      color: #64748b;
+    }
+
+    .search-results-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      background: #111827;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7);
+      max-height: 280px;
+      overflow-y: auto;
+      z-index: 1000;
+      display: none;
+    }
+
+    .search-result-item {
+      padding: 12px 16px;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.15s;
+    }
+
+    .search-result-item:last-child {
+      border-bottom: none;
+    }
+
+    .search-result-item:hover {
+      background: rgba(16, 185, 129, 0.2);
+    }
+
+    .search-item-main {
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .search-item-sub {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Form Controls */
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    input, select {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input:focus, select:focus {
+      border-color: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    }
+
+    button.btn-primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: white;
+      border: none;
+      padding: 14px 22px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.2s;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+      user-select: none;
+    }
+
+    button.btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5);
+      background: linear-gradient(135deg, #059669, #047857);
+    }
+
+    button.btn-primary:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 10px rgba(16, 185, 129, 0.3);
+    }
+
+    button.btn-primary:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    button.btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid var(--card-border);
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.2s;
+    }
+
+    button.btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .btn-random {
+      background: linear-gradient(135deg, #8b5cf6, #6366f1);
+      color: white;
+      border: none;
+      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.35);
+    }
+
+    .btn-random:hover {
+      background: linear-gradient(135deg, #7c3aed, #4f46e5);
+      box-shadow: 0 6px 18px rgba(139, 92, 246, 0.5);
+    }
+
+    /* Big Highlight Result Box */
+    .hero-weather-card {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.9));
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      transition: box-shadow 0.3s ease, border-color 0.3s ease;
+    }
+
+    .hero-weather-card.flash-update {
+      box-shadow: 0 0 30px rgba(16, 185, 129, 0.6);
+      border-color: #10b981;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .hero-city {
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .hero-coords {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .hero-temp-section {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .hero-temp-display {
+      font-size: 3.75rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+
+    .hero-temp-f {
+      font-size: 1.25rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* Visual Thermometer Bar */
+    .thermometer-bar-container {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .thermometer-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .thermometer-bar {
+      height: 10px;
+      border-radius: 5px;
+      background: linear-gradient(to right, #60a5fa, #34d399, #fbbf24, #ef4444);
+      position: relative;
+    }
+
+    .thermometer-pointer {
+      position: absolute;
+      top: -4px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #10b981;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+      transform: translateX(-50%);
+      transition: left 0.4s ease;
+    }
+
+    /* Metrics Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .metric-label {
+      font-size: 0.725rem;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+
+    .metric-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .weather-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+
+    .weather-sunny {
+      background: rgba(251, 191, 36, 0.15);
+      color: #fde047;
+      border: 1px solid rgba(251, 191, 36, 0.4);
+    }
+
+    .weather-rain {
+      background: rgba(56, 189, 248, 0.15);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+
+    .weather-snow {
+      background: rgba(199, 210, 254, 0.15);
+      color: #e0e7ff;
+      border: 1px solid rgba(199, 210, 254, 0.4);
+    }
+
+    .raw-code-box {
+      background: #060911;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 0.85rem;
+      color: #38bdf8;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    /* Table Styles */
+    .table-container {
+      overflow-x: auto;
+      margin-top: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 12px 14px;
+      background: rgba(15, 23, 42, 0.8);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    /* Terminal Stream */
+    .terminal {
+      background: #070b14;
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 16px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 0.85rem;
+      height: 260px;
+      overflow-y: auto;
+      color: #a5f3fc;
+      line-height: 1.6;
+    }
+
+    .terminal-line {
+      margin-bottom: 4px;
+      word-break: break-all;
+    }
+
+    .terminal-line span.seq {
+      color: #94a3b8;
+    }
+
+    .terminal-line span.city {
+      color: #60a5fa;
+      font-weight: bold;
+    }
+
+    .terminal-line span.temp {
+      font-weight: bold;
+    }
+
+    .terminal-line span.time {
+      color: #64748b;
+      font-size: 0.8rem;
+    }
+
+    .stream-controls {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    /* Toast Notification */
+    #updateToast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #064e3b;
+      border: 1px solid #10b981;
+      color: #a7f3d0;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      display: none;
+      z-index: 9999;
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div id="updateToast">✓ Live Weather Updated!</div>
+
+  <div class="container">
+    <!-- Header -->
+    <header>
+      <div class="header-title">
+        <div class="logo-icon">📡</div>
+        <div>
+          <h1>Weather Monitoring System</h1>
+          <div class="subtitle">Live Global Meteorological Satellite & Weather Station Telemetry</div>
+        </div>
+      </div>
+      <div class="header-badges">
+        <div class="badge badge-live">● LIVE API CONNECTED</div>
+        <div class="badge badge-stream" id="badgeStreamStatus">⚡ SSE Telemetry Streaming</div>
+        <button class="btn-secondary" id="btnRefreshAll" style="padding: 4px 12px; font-size: 0.8rem;">
+          🔄 Refresh Now
+        </button>
+      </div>
+    </header>
+
+    <!-- Telemetry Live Status Banner -->
+    <div class="telemetry-banner">
+      <div class="telemetry-status">
+        <div class="status-dot" id="streamDot"></div>
+        <span id="streamStatusText">Real-Time Telemetry Stream: Broadcasting live sensor packets (~1.5s interval)</span>
+      </div>
+      <div style="font-size: 0.85rem; color: var(--text-muted);">
+        Packets Emitted: <strong style="color: #34d399;" id="statPacketCount">0</strong>
+      </div>
+    </div>
+
+    <!-- Quick Station Chips -->
+    <label>Select Real-Time Weather Station:</label>
+    <div class="chips-bar" id="chipsBar"></div>
+
+    <!-- Live Stations Temperature Cards Grid -->
+    <label style="margin-bottom: 10px;">Global Weather Stations Live Current Conditions:</label>
+    <div class="stations-grid" id="stationsGrid">
+      <div style="grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 20px;">
+        Fetching live real-time station data...
+      </div>
+    </div>
+
+    <!-- Main Grid: Hero Result & Simulator Controls -->
+    <div class="grid-2">
+      <!-- Active Station Hero Card -->
+      <div class="hero-weather-card" id="heroCard">
+        <div class="hero-top">
+          <div>
+            <div class="hero-city" id="heroLocation">Bangalore</div>
+            <div class="hero-coords" id="heroCoords">12.97° N, 77.59° E (Elevation: 914m)</div>
+            <div style="font-size: 0.8rem; color: #34d399; margin-top: 4px;" id="heroSource">📡 Live Observation from Satellite/Ground Station</div>
+          </div>
+          <div id="heroBadge" class="weather-badge weather-sunny">
+            ☀️ Clear sky
+          </div>
+        </div>
+
+        <!-- Big Temperature Section -->
+        <div class="hero-temp-section">
+          <div>
+            <div class="hero-temp-display" id="heroTemp">+22.7 °C</div>
+            <div class="hero-temp-f" id="heroTempF">72.9 °F</div>
+          </div>
+
+          <!-- Thermometer scale -->
+          <div class="thermometer-bar-container">
+            <div class="thermometer-labels">
+              <span>-15°C (Freezing)</span>
+              <span>0°C</span>
+              <span>+20°C</span>
+              <span>+40°C (Hot)</span>
+            </div>
+            <div class="thermometer-bar">
+              <div class="thermometer-pointer" id="thermoPointer" style="left: 68%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Metric Boxes -->
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-label">Feels Like</div>
+            <div class="metric-value" id="heroFeelsLike">23.0 °C</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Atm. Pressure</div>
+            <div class="metric-value" id="heroPressure">915.9 hPa</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Relative Humidity</div>
+            <div class="metric-value" id="heroHumidity">53 %</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Wind Speed</div>
+            <div class="metric-value" id="heroWind">12 km/h</div>
+          </div>
+        </div>
+
+        <div>
+          <label style="font-size: 0.75rem;">Pipeline Raw Telemetry Output:</label>
+          <div class="raw-code-box" id="heroRaw">--</div>
+        </div>
+      </div>
+
+      <!-- Search Any Location / Custom Coordinates Form -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">🔍 Search Any Location or Random City</div>
+          <button type="button" class="btn-secondary btn-random" id="btnRandomPick" onclick="fetchRandomLocation();">
+            🎲 Random Location
+          </button>
+        </div>
+
+        <!-- Real-time City Search Box -->
+        <div class="search-box-container">
+          <label>Search City, Town, or Region Name</label>
+          <div class="search-input-wrapper">
+            <span class="search-icon">🔍</span>
+            <input 
+              type="text" 
+              class="search-input" 
+              id="citySearchInput" 
+              placeholder="Type any city (e.g., Mumbai, Dubai, Singapore, Chicago, Berlin)..." 
+              autocomplete="off"
+            >
+          </div>
+          <div class="search-results-dropdown" id="searchResultsDropdown"></div>
+        </div>
+
+        <form id="predictionForm" onsubmit="event.preventDefault(); triggerFetchWeather();">
+          <div class="form-group">
+            <label>Or Select Station Preset</label>
+            <select id="stationSelect">
+              <option value="">-- Choose predefined location --</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Latitude (°)</label>
+              <input type="number" id="inputLat" step="any" min="-90" max="90" value="12.97" required>
+            </div>
+            <div class="form-group">
+              <label>Longitude (°)</label>
+              <input type="number" id="inputLon" step="any" min="-180" max="180" value="77.59" required>
+            </div>
+            <div class="form-group">
+              <label>Elevation (m)</label>
+              <input type="number" id="inputElev" step="any" min="0" max="8872" value="914">
+            </div>
+          </div>
+
+          <input type="hidden" id="customLocationName" value="Bangalore">
+
+          <div style="display: flex; gap: 10px; margin-top: 10px;">
+            <button type="button" class="btn-primary" id="btnPredict" onclick="triggerFetchWeather();" style="flex: 2;">
+              📡 Fetch Real-Time Live Weather
+            </button>
+            <button type="button" class="btn-secondary" id="btnGeo" onclick="detectGeoLocation();" style="flex: 1;" title="Use my current GPS location">
+              📍 My Location
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Live Telemetry Stream Terminal (PROMINENT RUN-TIME TELEMETRY) -->
+    <div class="card" style="margin-bottom: 24px;">
+      <div class="card-header">
+        <div class="card-title">
+          📟 Real-Time Run-Time Telemetry Stream (Live Pipeline Feed)
+        </div>
+        <div class="stream-controls">
+          <button class="btn-secondary" id="btnToggleStream">
+            ⏸️ Pause Stream
+          </button>
+          <button class="btn-secondary" id="btnClearStream">
+            🗑️ Clear Terminal
+          </button>
+        </div>
+      </div>
+      <div class="terminal" id="terminalOutput">
+        <div class="terminal-line"><span class="seq">[System]</span> Initializing Real-Time SSE Telemetry stream...</div>
+      </div>
+    </div>
+
+    <!-- Scenarios Section -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          📋 Multi-Station Live Observations Snapshot
+        </div>
+        <button class="btn-secondary" id="btnRunScenario">
+          🔄 Refresh Snapshot
+        </button>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Location</th>
+              <th>Coordinates</th>
+              <th>Condition</th>
+              <th>Temperature</th>
+              <th>Feels Like</th>
+              <th>Pressure</th>
+              <th>Humidity</th>
+              <th>Wind</th>
+            </tr>
+          </thead>
+          <tbody id="scenarioTableBody">
+            <tr><td colspan="9" style="text-align: center; color: var(--text-muted);">Fetching live multi-station observations...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let locations = [];
+    let eventSource = null;
+    let streamCount = 0;
+    let isStreamPaused = false;
+    let fallbackPollTimer = null;
+    let searchDebounce = null;
+
+    function showToast(msg) {
+      const toast = document.getElementById('updateToast');
+      toast.textContent = msg || '✓ Live Weather Updated!';
+      toast.style.display = 'block';
+      setTimeout(() => { toast.style.display = 'none'; }, 2500);
+    }
+
+    function flashHeroCard() {
+      const card = document.getElementById('heroCard');
+      card.classList.add('flash-update');
+      setTimeout(() => { card.classList.remove('flash-update'); }, 600);
+    }
+
+    function getTempColor(t) {
+      if (t <= 0) return '#93c5fd';
+      if (t <= 12) return '#67e8f9';
+      if (t <= 22) return '#34d399';
+      if (t <= 30) return '#fbbf24';
+      return '#ef4444';
+    }
+
+    function updateThermometer(temp) {
+      const minTemp = -15;
+      const maxTemp = 40;
+      let pct = ((temp - minTemp) / (maxTemp - minTemp)) * 100;
+      pct = Math.max(3, Math.min(97, pct));
+      document.getElementById('thermoPointer').style.left = pct + '%';
+    }
+
+    function displayWeather(data) {
+      document.getElementById('heroLocation').textContent = data.location;
+      document.getElementById('heroCoords').textContent = `${data.position.latitude.toFixed(2)}° N, ${data.position.longitude.toFixed(2)}° E (Elevation: ${data.position.elevation}m)`;
+      document.getElementById('heroSource').textContent = `📡 Live Data Source: ${data.source}`;
+      
+      const tempSign = data.temperature >= 0 ? '+' : '';
+      const tempEl = document.getElementById('heroTemp');
+      tempEl.textContent = `${tempSign}${data.temperature} °C`;
+      tempEl.style.color = getTempColor(data.temperature);
+
+      document.getElementById('heroTempF').textContent = `${data.tempFahrenheit} °F`;
+      document.getElementById('heroFeelsLike').textContent = `${data.feelsLike >= 0 ? '+' : ''}${data.feelsLike} °C`;
+      document.getElementById('heroPressure').textContent = `${data.pressure} hPa`;
+      document.getElementById('heroHumidity').textContent = `${data.humidity} %`;
+      document.getElementById('heroWind').textContent = `${data.windSpeed} km/h`;
+      document.getElementById('heroRaw').textContent = data.rawEmit;
+      
+      updateThermometer(data.temperature);
+
+      const badge = document.getElementById('heroBadge');
+      const cond = data.condition || 'Sunny';
+      badge.className = `weather-badge weather-${cond.toLowerCase()}`;
+      badge.textContent = `${data.conditionIcon || '☀️'} ${data.conditionDesc || cond}`;
+
+      flashHeroCard();
+    }
+
+    // Select preset station
+    window.selectStation = async function(name) {
+      const loc = locations.find(l => l.name === name);
+      if (!loc) return;
+      
+      document.getElementById('stationSelect').value = name;
+      document.getElementById('inputLat').value = loc.lat;
+      document.getElementById('inputLon').value = loc.lon;
+      document.getElementById('inputElev').value = loc.elev;
+      document.getElementById('customLocationName').value = loc.name;
+      document.getElementById('citySearchInput').value = loc.name;
+
+      document.querySelectorAll('.chip-btn').forEach(c => {
+        c.classList.toggle('active', c.getAttribute('data-name') === name);
+      });
+      document.querySelectorAll('.station-card').forEach(c => {
+        c.classList.toggle('active', c.getAttribute('data-name') === name);
+      });
+
+      await triggerFetchWeather();
+    };
+
+    // Random location pick
+    window.fetchRandomLocation = async function() {
+      const btn = document.getElementById('btnRandomPick');
+      btn.innerHTML = '⏳ Picking...';
+      try {
+        const res = await fetch('/api/random-location');
+        const data = await res.json();
+        
+        document.getElementById('inputLat').value = data.position.latitude;
+        document.getElementById('inputLon').value = data.position.longitude;
+        document.getElementById('inputElev').value = data.position.elevation;
+        document.getElementById('customLocationName').value = data.location;
+        document.getElementById('citySearchInput').value = data.location;
+        document.getElementById('stationSelect').value = '';
+
+        displayWeather(data);
+        showToast(`🎲 Random pick: ${data.location}!`);
+      } catch (err) {
+        console.error('Random location failed', err);
+      } finally {
+        btn.innerHTML = '🎲 Random Location';
+      }
+    };
+
+    // Live Geocoding Search
+    const searchInput = document.getElementById('citySearchInput');
+    const searchDropdown = document.getElementById('searchResultsDropdown');
+
+    searchInput.addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      clearTimeout(searchDebounce);
+      if (val.length < 2) {
+        searchDropdown.style.display = 'none';
+        return;
+      }
+
+      searchDebounce = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/search?q=${encodeURIComponent(val)}`);
+          const results = await res.json();
+          renderSearchResults(results);
+        } catch (err) {
+          console.error('Search error', err);
+        }
+      }, 250);
+    });
+
+    function renderSearchResults(items) {
+      if (!items || items.length === 0) {
+        searchDropdown.innerHTML = '<div style="padding: 12px; color: var(--text-muted); font-size: 0.85rem; text-align: center;">No matching locations found</div>';
+        searchDropdown.style.display = 'block';
+        return;
+      }
+
+      searchDropdown.innerHTML = '';
+      items.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'search-result-item';
+        div.innerHTML = `
+          <div>
+            <div class="search-item-main">📍 ${item.name}</div>
+            <div class="search-item-sub">${item.admin1 ? item.admin1 + ', ' : ''}${item.country || ''} (${item.countryCode || ''})</div>
+          </div>
+          <div style="font-size: 0.75rem; color: var(--text-muted); text-align: right;">
+            ${item.lat.toFixed(2)}°, ${item.lon.toFixed(2)}°
+          </div>
+        `;
+
+        div.onclick = async () => {
+          document.getElementById('inputLat').value = item.lat;
+          document.getElementById('inputLon').value = item.lon;
+          document.getElementById('inputElev').value = item.elev;
+          document.getElementById('customLocationName').value = `${item.name}, ${item.country || ''}`;
+          searchInput.value = `${item.name}, ${item.country || ''}`;
+          searchDropdown.style.display = 'none';
+          document.getElementById('stationSelect').value = '';
+
+          await triggerFetchWeather();
+        };
+
+        searchDropdown.appendChild(div);
+      });
+
+      searchDropdown.style.display = 'block';
+    }
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!searchInput.contains(e.target) && !searchDropdown.contains(e.target)) {
+        searchDropdown.style.display = 'none';
+      }
+    });
+
+    // Detect GPS Location
+    window.detectGeoLocation = function() {
+      if (!navigator.geolocation) {
+        alert('Geolocation is not supported by your browser');
+        return;
+      }
+      const btnGeo = document.getElementById('btnGeo');
+      btnGeo.textContent = '⏳ Locating...';
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          btnGeo.textContent = '📍 My Location';
+          document.getElementById('inputLat').value = pos.coords.latitude.toFixed(4);
+          document.getElementById('inputLon').value = pos.coords.longitude.toFixed(4);
+          document.getElementById('customLocationName').value = 'My Current Location';
+          document.getElementById('citySearchInput').value = `GPS (${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°)`;
+          document.getElementById('stationSelect').value = '';
+          await triggerFetchWeather();
+        },
+        (err) => {
+          btnGeo.textContent = '📍 My Location';
+          alert('Could not get location: ' + err.message);
+        }
+      );
+    };
+
+    async function loadStationsSummary() {
+      try {
+        const res = await fetch('/api/stations-summary');
+        const stations = await res.json();
+        
+        const grid = document.getElementById('stationsGrid');
+        grid.innerHTML = '';
+
+        stations.forEach(st => {
+          const card = document.createElement('div');
+          card.className = `station-card ${st.name === 'Bangalore' ? 'active' : ''}`;
+          card.setAttribute('data-name', st.name);
+          const icon = st.conditionIcon || (st.condition === 'Rain' ? '🌧️' : st.condition === 'Snow' ? '❄️' : '☀️');
+          const tempSign = st.temperature >= 0 ? '+' : '';
+          const color = getTempColor(st.temperature);
+
+          card.innerHTML = `
+            <div class="station-card-header">
+              <span class="station-card-name">${st.name}</span>
+              <span>${icon}</span>
+            </div>
+            <div class="station-temp-badge" style="color: ${color};">${tempSign}${st.temperature} °C</div>
+            <div class="station-meta">
+              <span>${st.conditionDesc || st.condition}</span>
+              <span>${st.humidity}% RH</span>
+            </div>
+          `;
+          card.onclick = () => selectStation(st.name);
+          grid.appendChild(card);
+        });
+      } catch (err) {
+        console.error("Failed to load stations summary", err);
+      }
+    }
+
+    async function loadLocations() {
+      try {
+        const res = await fetch('/api/locations');
+        locations = await res.json();
+        
+        const select = document.getElementById('stationSelect');
+        const chipsBar = document.getElementById('chipsBar');
+        select.innerHTML = '<option value="">-- Choose predefined location --</option>';
+        chipsBar.innerHTML = '';
+
+        locations.forEach(loc => {
+          const opt = document.createElement('option');
+          opt.value = loc.name;
+          opt.textContent = `${loc.name} (${loc.lat}, ${loc.lon})`;
+          select.appendChild(opt);
+
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `chip-btn ${loc.name === 'Bangalore' ? 'active' : ''}`;
+          chip.setAttribute('data-name', loc.name);
+          chip.textContent = loc.name;
+          chip.onclick = () => selectStation(loc.name);
+          chipsBar.appendChild(chip);
+        });
+
+        select.addEventListener('change', (e) => {
+          if (e.target.value) selectStation(e.target.value);
+        });
+      } catch (err) {
+        console.error("Failed to load locations", err);
+      }
+    }
+
+    // Trigger Fetch Weather for current coordinates & name
+    window.triggerFetchWeather = async function() {
+      const btn = document.getElementById('btnPredict');
+      const latVal = document.getElementById('inputLat').value;
+      const lonVal = document.getElementById('inputLon').value;
+      const elevVal = document.getElementById('inputElev').value;
+      const customName = document.getElementById('customLocationName').value || document.getElementById('citySearchInput').value || null;
+
+      const lat = parseFloat(latVal);
+      const lon = parseFloat(lonVal);
+      const elev = parseFloat(elevVal || 0);
+
+      if (isNaN(lat) || isNaN(lon)) {
+        alert('Please enter or select a valid location.');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = '⏳ Contacting Satellites...';
+
+      try {
+        const res = await fetch('/api/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lat, lon, elev, name: customName })
+        });
+        
+        if (!res.ok) {
+          throw new Error(`Server returned HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        displayWeather(data);
+        showToast(`✓ Live weather updated for ${data.location}!`);
+      } catch (err) {
+        console.error('Fetch failed', err);
+        showToast('⚠️ Fetch failed: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '📡 Fetch Real-Time Live Weather';
+      }
+    };
+
+    async function runScenarioForecast() {
+      const tbody = document.getElementById('scenarioTableBody');
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: var(--text-muted);">Fetching live multi-station observations...</td></tr>';
+      
+      try {
+        const res = await fetch('/api/scenarios');
+        const scenarios = await res.json();
+        
+        tbody.innerHTML = '';
+        scenarios.forEach((item, idx) => {
+          const tr = document.createElement('tr');
+          const condClass = `weather-${item.condition.toLowerCase()}`;
+          const icon = item.conditionIcon || '☀️';
+          const tempSign = item.temperature >= 0 ? '+' : '';
+          const color = getTempColor(item.temperature);
+
+          tr.innerHTML = `
+            <td><strong>${idx + 1}</strong></td>
+            <td><strong>${item.location}</strong></td>
+            <td>${item.position.latitude.toFixed(2)}, ${item.position.longitude.toFixed(2)}</td>
+            <td><span class="weather-badge ${condClass}" style="padding: 2px 8px; font-size: 0.8rem;">${icon} ${item.conditionDesc || item.condition}</span></td>
+            <td><strong style="color: ${color}; font-size: 1rem;">${tempSign}${item.temperature} °C</strong></td>
+            <td>${item.feelsLike >= 0 ? '+' : ''}${item.feelsLike} °C</td>
+            <td>${item.pressure} hPa</td>
+            <td>${item.humidity} %</td>
+            <td>${item.windSpeed} km/h</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: #ef4444;">Error fetching live scenarios</td></tr>';
+      }
+    }
+
+    document.getElementById('btnRunScenario').addEventListener('click', runScenarioForecast);
+    document.getElementById('btnRefreshAll').addEventListener('click', () => {
+      loadStationsSummary();
+      triggerFetchWeather();
+      runScenarioForecast();
+      showToast('✓ All stations & telemetry refreshed!');
+    });
+
+    // ==========================================
+    // REAL-TIME RUN-TIME TELEMETRY STREAM
+    // ==========================================
+    const terminal = document.getElementById('terminalOutput');
+    const btnToggleStream = document.getElementById('btnToggleStream');
+    const streamDot = document.getElementById('streamDot');
+    const streamStatusText = document.getElementById('streamStatusText');
+    const statPacketCount = document.getElementById('statPacketCount');
+
+    function appendTelemetryLine(packet) {
+      streamCount++;
+      statPacketCount.textContent = streamCount;
+
+      const line = document.createElement('div');
+      line.className = 'terminal-line';
+      const tempSign = packet.temperature >= 0 ? '+' : '';
+      const color = getTempColor(packet.temperature);
+      const timeStr = new Date().toLocaleTimeString();
+
+      line.innerHTML = `
+        <span class="time">[${timeStr}]</span> 
+        <span class="seq">#${packet.seq.toString().padStart(4, '0')}</span> 
+        <span class="city">${packet.location.padEnd(14, ' ')}</span> | 
+        <span class="temp" style="color: ${color};">${tempSign}${packet.temperature}°C</span> | 
+        <span>${packet.conditionIcon || ''} ${packet.conditionDesc || packet.condition}</span> | 
+        <span>P: ${packet.pressure} hPa</span> | 
+        <span>RH: ${packet.humidity}%</span> | 
+        <span style="color: #64748b;">${packet.rawEmit}</span>
+      `;
+
+      terminal.appendChild(line);
+
+      if (terminal.childElementCount > 120) {
+        terminal.removeChild(terminal.firstElementChild);
+      }
+
+      terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    function initTelemetryStream() {
+      if (window.EventSource) {
+        eventSource = new EventSource('/api/telemetry-stream');
+
+        eventSource.onopen = () => {
+          streamDot.className = 'status-dot';
+          streamStatusText.textContent = 'Real-Time Telemetry Stream: Connected (Broadcasting live SSE packets every ~1.5s)';
+          document.getElementById('badgeStreamStatus').textContent = '⚡ SSE Live Telemetry Active';
+        };
+
+        eventSource.onmessage = (event) => {
+          if (isStreamPaused) return;
+          try {
+            const packet = JSON.parse(event.data);
+            appendTelemetryLine(packet);
+          } catch (e) {
+            console.error('Error parsing SSE packet', e);
+          }
+        };
+
+        eventSource.onerror = (err) => {
+          console.warn('SSE stream error, attempting fallback polling', err);
+          streamDot.className = 'status-dot paused';
+          streamStatusText.textContent = 'Real-Time Telemetry: Reconnecting...';
+          startFallbackPolling();
+        };
+      } else {
+        startFallbackPolling();
+      }
+    }
+
+    function startFallbackPolling() {
+      if (fallbackPollTimer) return;
+      fallbackPollTimer = setInterval(async () => {
+        if (isStreamPaused || locations.length === 0) return;
+        const rand = locations[Math.floor(Math.random() * locations.length)];
+        try {
+          const res = await fetch(`/api/predict?lat=${rand.lat}&lon=${rand.lon}&elev=${rand.elev}`);
+          const data = await res.json();
+          appendTelemetryLine({
+            seq: streamCount + 1,
+            location: data.location,
+            temperature: data.temperature,
+            condition: data.condition,
+            conditionDesc: data.conditionDesc,
+            conditionIcon: data.conditionIcon,
+            pressure: data.pressure,
+            humidity: data.humidity,
+            rawEmit: data.rawEmit
+          });
+        } catch (e) {}
+      }, 1500);
+    }
+
+    btnToggleStream.addEventListener('click', () => {
+      isStreamPaused = !isStreamPaused;
+      if (isStreamPaused) {
+        btnToggleStream.innerHTML = '▶️ Resume Stream';
+        btnToggleStream.style.background = 'rgba(16, 185, 129, 0.2)';
+        streamDot.className = 'status-dot paused';
+        streamStatusText.textContent = 'Real-Time Telemetry Stream: Paused by user';
+      } else {
+        btnToggleStream.innerHTML = '⏸️ Pause Stream';
+        btnToggleStream.style.background = '';
+        streamDot.className = 'status-dot';
+        streamStatusText.textContent = 'Real-Time Telemetry Stream: Broadcasting live sensor packets (~1.5s interval)';
+      }
+    });
+
+    document.getElementById('btnClearStream').addEventListener('click', () => {
+      terminal.innerHTML = '<div class="terminal-line"><span class="seq">[System]</span> Terminal cleared. Streaming resumes...</div>';
+      streamCount = 0;
+      statPacketCount.textContent = '0';
+    });
+
+    setInterval(() => {
+      loadStationsSummary();
+    }, 60000);
+
+    // Initial load
+    loadLocations().then(() => {
+      loadStationsSummary();
+      triggerFetchWeather();
+      runScenarioForecast();
+      initTelemetryStream();
+    });
+  </script>
+</body>
+</html>
